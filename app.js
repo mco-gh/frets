@@ -4,14 +4,16 @@ import {
   sanitizeProgress, sanitizeSettings, requestPersistence,
 } from './store.js';
 import {
-  DECK, STRINGS, STRING_NAME, isNatural, noteName, shortName, sharpName, flatName,
+  DECK, STRINGS, stringName, fretNumber, isNatural, noteName, shortName, sharpName, flatName,
   placeName, pitchName, ordinal, unisons, sameNote, LETTERS, NATURALS,
 } from './notes.js';
 import { drawFretboard } from './fretboard.js';
+import { language, languagePicker, locale, num, startLanguage, t, tn } from './i18n.js';
+
+startLanguage('frets:lang');
 
 const $ = (id) => document.getElementById(id);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const nf = new Intl.NumberFormat('en');
 
 // ───────── State ─────────
 const deck = DECK;
@@ -150,7 +152,7 @@ function undo() {
 }
 
 function persist() {
-  if (!saveProgress(progress)) toast('Could not save — browser storage is unavailable.');
+  if (!saveProgress(progress)) toast(t('msg.storage'));
 }
 
 // ───────── Study view ─────────
@@ -162,11 +164,12 @@ function fillName(target, pc) {
 
 function sameText(card) {
   const others = sameNote(card, settings.frets).length;
-  const all = `Every ${noteName(card.pc)} on the neck is ringed (${others + 1} in all).`;
+  const all = t('same.all', { note: noteName(card.pc), n: others + 1 });
   const same = unisons(card, settings.frets);
   if (!same.length) return all;
-  const where = same.map((c) => (c.f === 0 ? `open ${ordinal(c.s)} string` : `${ordinal(c.s)} string ${ordinal(c.f)} fret`));
-  return `${all} Solid rings are the very same pitch, ${pitchName(card.midi)}: ${where.join(', ')}.`;
+  const where = same.map((c) => (c.f === 0 ? t('same.open', { nth: ordinal(c.s) })
+    : t('same.fret', { nth: ordinal(c.s), fret: fretNumber(c.f) })));
+  return `${all} ${t('same.unison', { pitch: pitchName(card.midi), where: where.join(language() === 'en' ? ', ' : '; ') })}`;
 }
 
 function answerMarks(card) {
@@ -228,11 +231,10 @@ function renderStudy() {
 }
 
 function fmtInterval(days) {
-  const f = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
-  if (days <= 0) return 'today';
-  if (days < 30) return `${days} d`;
-  if (days < 365) return `${f.format(days / 30)} mo`;
-  return `${f.format(days / 365)} y`;
+  if (days <= 0) return t('gap.today');
+  if (days < 30) return t('gap.days', { n: days });
+  if (days < 365) return t('gap.months', { n: num(days / 30, { maximumFractionDigits: 1 }) });
+  return t('gap.years', { n: num(days / 365, { maximumFractionDigits: 1 }) });
 }
 
 function setFlipped(value) {
@@ -259,7 +261,7 @@ function reveal(pc = null) {
   if (pc !== null) {
     const right = pc === card.pc;
     verdict.className = `verdict ${right ? 'right' : 'wrong'}`;
-    verdict.textContent = right ? '✓ Right' : `✗ You picked ${noteName(pc)}`;
+    verdict.textContent = right ? t('verdict.right') : t('verdict.wrong', { note: noteName(pc) });
   }
   setFlipped(true);
   const focus = pc !== null && pc !== card.pc ? '.rate-1' : '.rate-3';
@@ -295,11 +297,9 @@ function renderDone() {
   $('done-tomorrow').textContent = tomorrow + Math.min(settings.newPerDay, unseen);
   const extra = Math.min(unseen, Math.max(5, settings.newPerDay));
   $('more').hidden = unseen === 0;
-  $('more').textContent = `Learn ${extra} more new note${extra === 1 ? '' : 's'}`;
+  $('more').textContent = tn('done.more', extra);
   $('more').dataset.extra = extra;
-  $('done-sub').textContent = unseen === 0
-    ? 'You have seen every note you’re studying! Add frets, strings, or sharps and flats in Settings for more.'
-    : 'Nice work. Come back tomorrow to keep your memory fresh.';
+  $('done-sub').textContent = t(unseen === 0 ? 'done.finished' : 'done.sub');
 }
 
 function streak() {
@@ -310,7 +310,7 @@ function streak() {
 }
 
 // ───────── Neck view ─────────
-const BUCKETS = { new: 'Not seen', learning: 'Learning', young: 'Young', mature: 'Mastered' };
+const bucketName = (b) => t(`bucket.${b}`);
 
 function renderNeck() {
   const filter = $('note-filter').value;
@@ -320,19 +320,20 @@ function renderNeck() {
     if (c.f > settings.frets) return;
     const on = active(i);
     const b = bucket(unpack(cardState(i)));
+    const status = on ? bucketName(b) : t('mark.off');
     const match = filter === 'all' || +filter === c.pc;
     marks.push({
       s: c.s, f: c.f, type: 'status', id: c.id,
       label: hideNames && filter === 'all' ? '' : shortName(c.pc),
       small: !on || !match,
       cls: `b-${b}${on ? '' : ' off'}${match ? '' : ' dim'}`,
-      title: `${noteName(c.pc)}: ${placeName(c)}. ${on ? BUCKETS[b] : 'Not being studied'}`,
+      title: t('mark', { note: noteName(c.pc), place: placeName(c), status }),
     });
   });
   drawFretboard($('fb-neck'), { frets: settings.frets, vertical: narrow.matches, thick: true, wood: settings.wood, names: true, marks });
   $('neck-legend').replaceChildren(...['new', 'learning', 'young', 'mature'].map((b) => {
     const li = el('li');
-    li.append(el('span', `dot b-${b}`), BUCKETS[b]);
+    li.append(el('span', `dot b-${b}`), bucketName(b));
     return li;
   }));
 }
@@ -344,12 +345,12 @@ function openPreview(i) {
   $('preview-where').textContent = placeName(c);
   $('preview-same').textContent = sameText(c);
   const s = unpack(cardState(i));
-  let status = BUCKETS[bucket(s)];
+  let status = bucketName(bucket(s));
   if (s && s.i > 0) {
     const days = s.d - today;
-    status += days <= 0 ? ' · due today' : ` · next review in ${fmtInterval(days)}`;
+    status = days <= 0 ? t('preview.due', { status }) : t('preview.next', { status, gap: fmtInterval(days) });
   }
-  if (!active(i)) status += ' · not being studied';
+  if (!active(i)) status = t('preview.off', { status });
   $('preview-status').textContent = status;
   $('preview').showModal();
 }
@@ -379,10 +380,10 @@ function renderProgress() {
     }
   });
   const reviews = Object.values(progress.log).reduce((a, b) => a + b, 0);
-  $('st-streak').textContent = nf.format(streak());
-  $('st-learned').textContent = nf.format(counts.young + counts.mature);
-  $('st-mature').textContent = nf.format(counts.mature);
-  $('st-reviews').textContent = nf.format(reviews);
+  $('st-streak').textContent = num(streak());
+  $('st-learned').textContent = num(counts.young + counts.mature);
+  $('st-mature').textContent = num(counts.mature);
+  $('st-reviews').textContent = num(reviews);
 
   const order = ['mature', 'young', 'learning', 'new'];
   $('mastery-bar').replaceChildren(...order.filter((b) => counts[b]).map((b) => {
@@ -392,36 +393,36 @@ function renderProgress() {
   }));
   $('mastery-legend').replaceChildren(...order.map((b) => {
     const li = el('li');
-    li.append(el('span', `dot b-${b}`), BUCKETS[b], el('b', '', nf.format(counts[b])));
+    li.append(el('span', `dot b-${b}`), bucketName(b), el('b', '', num(counts[b])));
     return li;
   }));
 
   $('string-bars').replaceChildren(...STRINGS.map((s) => {
     const { total, learned } = perString[s];
     const li = el('li');
-    const label = el('span', 'label', `${ordinal(s)} string · ${STRING_NAME[s]}`);
-    if (!settings.strings.includes(s)) label.append(el('span', 'paused', 'paused'));
+    const label = el('span', 'label', t('string.bar', { nth: ordinal(s), name: stringName(s) }));
+    if (!settings.strings.includes(s)) label.append(el('span', 'paused', t('paused')));
     const meter = el('span', 'meter');
     const fill = el('span');
     fill.style.inlineSize = `${(learned / Math.max(1, total)) * 100}%`;
     meter.append(fill);
-    li.append(label, el('b', '', `${nf.format(learned)} / ${nf.format(total)}`), meter);
+    li.append(label, el('b', '', `${num(learned)} / ${num(total)}`), meter);
     return li;
   }));
 
   const peak = Math.max(1, ...forecast);
-  const dayFmt = new Intl.DateTimeFormat('en', { weekday: 'narrow' });
-  const fullFmt = new Intl.DateTimeFormat('en', { weekday: 'long', day: 'numeric', month: 'long' });
+  const dayFmt = new Intl.DateTimeFormat(locale(), { weekday: 'narrow' });
+  const fullFmt = new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
   $('forecast').replaceChildren(...forecast.map((n, k) => {
     const date = dateOfDay(today + k);
     const li = el('li');
     li.setAttribute('aria-label', `${fullFmt.format(date)}: ${n}`);
     const col = el('span', 'col');
     col.style.setProperty('--v', n / peak);
-    const num = el('span', 'n', n || '');
+    const count = el('span', 'n', n || '');
     const day = el('span', 'day', dayFmt.format(date));
-    num.ariaHidden = day.ariaHidden = 'true';
-    li.append(num, col, day);
+    count.ariaHidden = day.ariaHidden = 'true';
+    li.append(count, col, day);
     return li;
   }));
 }
@@ -466,7 +467,7 @@ function syncSchemeControl() {
 }
 
 function updateSchemeLabel() {
-  $('scheme-system').textContent = `System (currently ${darkQuery.matches ? 'dark' : 'light'})`;
+  $('scheme-system').textContent = t(darkQuery.matches ? 'scheme.nowDark' : 'scheme.nowLight');
 }
 
 // ───────── Settings ─────────
@@ -478,16 +479,16 @@ function fillSettingsForm() {
       input.type = 'checkbox';
       input.name = 'string';
       input.value = s;
-      label.title = `${ordinal(s)} string (${STRING_NAME[s]})`;
       label.append(input, el('b', '', s), el('span', '', s === 1 ? 'e' : { 6: 'E', 5: 'A', 4: 'D', 3: 'G', 2: 'B' }[s]));
       return label;
     }));
     $('note-filter').append(...Array.from({ length: 12 }, (_, pc) => {
-      const o = el('option', '', `Every ${noteName(pc)}`);
+      const o = el('option');
       o.value = pc;
       return o;
     }));
   }
+  nameNotes();
   for (const input of document.querySelectorAll('input[name="string"]')) input.checked = settings.strings.includes(+input.value);
   $('frets').value = settings.frets;
   $('accidentals').checked = settings.accidentals;
@@ -500,9 +501,18 @@ function fillSettingsForm() {
   updateSchemeLabel();
 }
 
+/** The strings' tooltips and the note menu, which depend on the language. */
+function nameNotes() {
+  for (const input of document.querySelectorAll('input[name="string"]')) {
+    const s = +input.value;
+    input.parentElement.title = t('string', { nth: ordinal(s), name: stringName(s) });
+  }
+  for (const o of $('note-filter').options) if (o.value !== 'all') o.textContent = t('neck.every', { note: noteName(+o.value) });
+}
+
 function updateSettings(patch) {
   settings = sanitizeSettings({ ...settings, ...patch });
-  if (!saveSettings(settings)) toast('Could not save — browser storage is unavailable.');
+  if (!saveSettings(settings)) toast(t('msg.storage'));
 }
 
 /** Settings that change which cards are studied or how the neck looks. */
@@ -521,7 +531,7 @@ function exportBackup() {
   a.download = `frets-backup-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast('Backup downloaded.');
+  toast(t('msg.exported'));
 }
 
 async function importBackup(file) {
@@ -535,9 +545,9 @@ async function importBackup(file) {
       fillSettingsForm();
     }
     settingsChanged();
-    toast('Backup restored.');
+    toast(t('msg.imported'));
   } catch {
-    toast('That file is not a valid backup.');
+    toast(t('msg.importBad'));
   }
 }
 
@@ -616,7 +626,7 @@ function wireEvents() {
     const chosen = [...document.querySelectorAll('input[name="string"]:checked')].map((i) => +i.value);
     if (!chosen.length) {
       e.target.checked = true;
-      toast('Keep at least one string.');
+      toast(t('msg.oneString'));
       return;
     }
     updateSettings({ strings: chosen });
@@ -663,7 +673,16 @@ function wireEvents() {
     progress = emptyProgress();
     persist();
     refreshAll();
-    toast('Progress erased.');
+    toast(t('msg.reset'));
+  });
+
+  languagePicker($('lang'), () => {
+    updateSchemeLabel();
+    nameNotes();
+    const wasFlipped = flipped;
+    renderStudy();
+    if (wasFlipped) reveal();
+    route();
   });
 
   // Stay in sync with other tabs, and roll over to a new day while left open.
@@ -740,18 +759,18 @@ function wireInstall() {
     try {
       if (supportsWebInstall) {
         await navigator.install();
-        toast('App installed.');
+        toast(t('msg.installed'));
         button.hidden = true;
       } else if (deferredPrompt) {
         const promptEvent = deferredPrompt;
         deferredPrompt = undefined;
         await promptEvent.prompt();
         const { outcome } = await promptEvent.userChoice;
-        toast(outcome === 'accepted' ? 'App installed.' : 'Installation was cancelled.');
+        toast(outcome === 'accepted' ? t('msg.installed') : t('msg.installCancelled'));
         if (!deferredPrompt) button.hidden = true;
       }
     } catch (error) {
-      if (error.name === 'AbortError') toast('Installation was cancelled.');
+      if (error.name === 'AbortError') toast(t('msg.installCancelled'));
       else console.error(error);
     } finally {
       button.removeAttribute('aria-disabled');

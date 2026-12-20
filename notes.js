@@ -1,10 +1,13 @@
 // The music: standard tuning, note names, and the deck of fretboard positions.
+// Notes keep their letters (C, D, E…) in every language.
+
+import { language, t } from './i18n.js';
 
 /** Open-string pitches in standard tuning (MIDI numbers), by string number. */
 export const OPEN = Object.freeze({ 6: 40, 5: 45, 4: 50, 3: 55, 2: 59, 1: 64 }); // E2 A2 D3 G3 B3 E4
 export const STRINGS = Object.freeze([6, 5, 4, 3, 2, 1]);
 export const STRING_NOTE = Object.freeze({ 6: 'E', 5: 'A', 4: 'D', 3: 'G', 2: 'B', 1: 'E' });
-export const STRING_NAME = Object.freeze({ 6: 'Low E', 5: 'A', 4: 'D', 3: 'G', 2: 'B', 1: 'High E' });
+export const stringName = (s) => t(`string.${s}`);
 
 const SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
@@ -21,15 +24,22 @@ export const shortName = (pc) => SHARP[pc];
 /** Scientific pitch name: A2, C♯4. Middle C is C4. */
 export const pitchName = (midi) => `${SHARP[midi % 12]}${Math.floor(midi / 12) - 1}`;
 
+/** How to number a string: "3rd", "3e", "3.ª" or "3.". */
 export function ordinal(n) {
+  if (language() === 'fr') return n === 1 ? '1re' : `${n}e`;
+  if (language() === 'es') return `${n}.ª`;
+  if (language() === 'de') return `${n}.`;
   const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th');
   return `${n}${s}`;
 }
 
+/** The same for a fret, which Spanish calls just "traste 3". */
+export const fretNumber = (n) => (language() === 'es' ? n : ordinal(n));
+
 /** "5th string (A), 3rd fret" or "Low E string, open". */
 export function placeName({ s, f }) {
-  const string = `${ordinal(s)} string (${STRING_NAME[s]})`;
-  return f === 0 ? `${string}, open` : `${string}, ${ordinal(f)} fret`;
+  const string = t('string', { nth: ordinal(s), name: stringName(s) });
+  return f === 0 ? t('place.open', { string }) : t('place.fret', { string, nth: fretNumber(f) });
 }
 
 export const MAX_FRETS = 24;

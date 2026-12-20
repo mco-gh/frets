@@ -47,6 +47,8 @@ developing, unregister it (DevTools → Application) or reloads may show old fil
 | `store.js` | localStorage persistence (`frets:settings`, `frets:progress`, `frets:scheme`) |
 | `notes.js` | tuning, note names, and the deck: every position on a 24-fret neck |
 | `fretboard.js` | draws a fretboard as inline SVG, horizontal or vertical |
+| `languages/`, `i18n.js` | all the text, in English, French, Spanish and German, and what puts it on the page |
+| `build/check-i18n.mjs` | finds missing or mismatched translations; run it after changing any text |
 
 Progress is keyed by position id: `"5-3"` is the 5th string (A), 3rd fret. Ids never
 change, so settings can be changed freely without losing progress.
