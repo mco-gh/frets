@@ -26,11 +26,11 @@ server code, no build step, no login, all progress in the browser's localStorage
 
 Published at https://mco.dev/frets/. This repo is mounted in
 [mco-gh/mco.dev](https://github.com/mco-gh/mco.dev) (a Hugo site) as a git submodule
-at `static/frets`, so **everything in this repo is public** at `https://mco.dev/frets/...`.
+at `apps/frets`, so **everything in this repo is public** at `https://mco.dev/frets/...`.
 
 ## Run it locally
 
-From a checkout of mco.dev, serve the site's `static/` folder so URLs match production:
+From a checkout of mco.dev, serve the site's `apps/` folder so URLs match production:
 
     python3 -m http.server 4174 --directory static
 
